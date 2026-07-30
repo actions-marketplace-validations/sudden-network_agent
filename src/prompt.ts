@@ -1,7 +1,6 @@
 import fs from 'fs';
 import path from 'path';
 import { inputs } from './github/input';
-import type { TrustedCollaborator } from './github/security';
 const PROMPT_TEMPLATE = fs.readFileSync(path.join(__dirname, 'PROMPT.md'), 'utf8');
 const PROMPT_RESUME_TEMPLATE = fs.readFileSync(path.join(__dirname, 'PROMPT_RESUME.md'), 'utf8');
 const { GITHUB_EVENT_PATH } = process.env;
@@ -12,7 +11,7 @@ export const buildPrompt = ({
   tokenActor,
 }: {
   resumed: boolean;
-  trustedCollaborators: TrustedCollaborator[];
+  trustedCollaborators: string[];
   tokenActor: string;
 }): string => {
   if (!GITHUB_EVENT_PATH) throw new Error('Missing `GITHUB_EVENT_PATH`.');
@@ -23,10 +22,22 @@ export const buildPrompt = ({
       .trim();
   }
 
+  const githubAccessInstructions = inputs.sudo
+    ? [
+        '- GitHub CLI is available; use `gh` for all GitHub operations.',
+      ].join('\n')
+    : [
+        '- The GitHub CLI is not usable here.',
+        '- Use `github.octokit_request` for all GitHub operations (comments, reactions, file updates, PRs, inline replies, etc).',
+        '- You cannot write to the local checkout; to update repo files (commits/branches/PRs), use `github.octokit_request`.',
+        '- To update a PR branch that is behind its base, use the `update-branch` API via `github.octokit_request`.',
+      ].join('\n');
+
   return PROMPT_TEMPLATE
-    .replace('{{trusted_collaborators}}', trustedCollaborators.map((collaborator) => `- @${collaborator.login} (role: ${collaborator.roleName})`).join('\n'))
+    .replace('{{trusted_collaborators}}', trustedCollaborators.map((collaborator) => `- @${collaborator}`).join('\n'))
     .replace('{{github_event_path}}', GITHUB_EVENT_PATH)
     .replace('{{extra_prompt}}', inputs.prompt ?? '')
+    .replace('{{github_access_instructions}}', githubAccessInstructions)
     .replace('{{token_actor}}', tokenActor)
     .trim();
 };
